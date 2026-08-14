@@ -621,8 +621,8 @@ function goTo(n){
   // 触发图表动画
   if (cur === 6 && !chartDone){ chartDone = true; setTimeout(animateBars, 350); }
 }
-// 初始定位
-slides.forEach((s, i) => { s.classList.toggle('current', i === 0); s.style.transform = 'translateX(0%)'; });
+// 初始定位：只有第一页留在视口，其余推到右侧，避免全部叠放导致最后一页盖住封面
+slides.forEach((s, i) => { s.classList.toggle('current', i === 0); s.style.transform = 'translateX(' + (i * 100) + '%)'; });
 document.getElementById('prevBtn').disabled = true;
 
 /* 键盘翻页 */
