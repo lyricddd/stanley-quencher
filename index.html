@@ -1,0 +1,787 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Stanley Quencher 增长案例拆解 · 翻页版（笔试作业）</title>
+<style>
+  :root{
+    --green:#14532d; --green2:#1a6b3c; --green3:#2c8a58; --gold:#b98a2f; --gold-bg:#faf3e2;
+    --ink:#1f2937; --muted:#6b7280; --line:#e5e7eb; --bg:#f4f6f3; --card:#ffffff;
+    --red:#b91c1c; --red-bg:#fdf1f1; --blue:#1d4ed8; --blue-bg:#eef4fd;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{height:100%;}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+       background:var(--bg); color:var(--ink); line-height:1.7; font-size:15px; overflow:hidden;}
+  ::selection{background:#d8ead9;}
+
+  /* 页容器 */
+  .deck{position:relative; height:100vh; height:100dvh; overflow:hidden;}
+  .slide{position:absolute; inset:0; overflow-y:auto; overflow-x:hidden; transform:translateX(100%);
+      transition:transform .55s cubic-bezier(.77,0,.18,1); background:var(--bg);}
+  .slide.active{transform:translateX(0);}
+  .slide.prev{transform:translateX(-100%);}
+  .slide-inner{max-width:1060px; margin:0 auto; padding:86px 26px 120px;}
+  @media (max-width:820px){.slide-inner{padding:76px 18px 110px;}}
+
+  /* 顶部导航 */
+  nav.top{position:fixed; top:0; left:0; right:0; z-index:60; display:flex; justify-content:space-between;
+      align-items:center; padding:12px 22px; background:rgba(255,255,255,.9); backdrop-filter:blur(8px);
+      border-bottom:1px solid var(--line);}
+  nav.top .logo{font-weight:800; color:var(--green); font-size:14.5px; cursor:pointer; white-space:nowrap;}
+  nav.top .logo span{color:var(--gold);}
+  nav.top .pageno{font-size:12.5px; color:var(--muted); font-weight:700; letter-spacing:1px; font-variant-numeric:tabular-nums;}
+  nav.top .pageno b{color:var(--green2); font-size:15px;}
+
+  /* 底部导航 */
+  .pnav{position:fixed; left:0; right:0; bottom:0; z-index:60; display:flex; justify-content:center; align-items:center;
+      gap:18px; padding:10px 16px; background:rgba(255,255,255,.92); backdrop-filter:blur(8px); border-top:1px solid var(--line);}
+  .pnav .btn{display:inline-flex; align-items:center; gap:6px; padding:8px 16px; border-radius:999px; border:1.5px solid var(--line);
+      background:#fff; color:var(--green2); font-size:13px; font-weight:700; cursor:pointer; transition:all .2s; user-select:none;}
+  .pnav .btn:hover{border-color:var(--green2); background:#eef4ef;}
+  .pnav .btn:disabled{opacity:.35; cursor:not-allowed;}
+  .dots{display:flex; gap:7px; align-items:center;}
+  .dot{width:9px; height:9px; border-radius:50%; background:#d3dcd4; cursor:pointer; transition:all .25s; border:none; padding:0;}
+  .dot:hover{background:#9fb8a6;}
+  .dot.on{background:var(--green2); transform:scale(1.35);}
+  .hint{position:fixed; right:14px; bottom:64px; z-index:55; font-size:11px; color:#a3adb5; letter-spacing:1px; pointer-events:none;}
+
+  /* 通用 */
+  .sec-head{display:flex; align-items:baseline; gap:12px; margin-bottom:6px;}
+  .sec-head .no{background:var(--green); color:#fff; font-size:13px; width:30px; height:30px; border-radius:9px;
+      display:inline-flex; align-items:center; justify-content:center; font-weight:800; flex:none;}
+  .sec-head h2{font-size:22px; font-weight:800; color:var(--green);}
+  .sec-sub{color:var(--muted); font-size:13px; margin-bottom:18px;}
+  .card{background:var(--card); border:1px solid var(--line); border-radius:16px; padding:24px 28px;}
+  .reveal{opacity:0; transform:translateY(22px); transition:opacity .6s ease, transform .6s ease;}
+  .slide.current .reveal{opacity:1; transform:none;}
+  .hl{background:var(--gold-bg); color:#7a5a16; border-radius:4px; padding:0 5px; font-weight:600;}
+  .num{display:inline-block; background:var(--gold-bg); color:#7a5a16; border-radius:4px; padding:0 5px; font-weight:700; font-size:12.5px;}
+
+  .kpi-row{display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin:16px 0;}
+  .kpi{background:#f3f7f4; border:1px solid #dce8e0; border-radius:12px; padding:14px 16px; transition:transform .2s;}
+  .kpi:hover{transform:translateY(-3px);}
+  .kpi .v{font-size:21px; font-weight:800; color:var(--green); line-height:1.2;}
+  .kpi .v small{font-size:12px; color:var(--muted); font-weight:600;}
+  .kpi .l{font-size:12px; color:var(--muted); margin-top:4px;}
+  .kpi.hot .v{color:var(--red);} .kpi.gold .v{color:var(--gold);}
+
+  /* 封面 */
+  .cover{display:flex; flex-direction:column; justify-content:center; min-height:100%; position:relative;}
+  .cover::before{content:""; position:absolute; right:-80px; top:-80px; width:300px; height:300px; border-radius:50%;
+      background:radial-gradient(circle, rgba(20,83,45,.08), transparent 70%);}
+  .cover .tag{display:inline-block; background:var(--green); color:#fff; padding:4px 14px; border-radius:999px;
+      font-size:12px; letter-spacing:2px; width:fit-content; margin-bottom:20px;}
+  .cover h1{font-size:clamp(26px,4.6vw,44px); line-height:1.3; font-weight:800; color:var(--green); margin-bottom:14px; max-width:820px;}
+  .cover p{color:var(--muted); font-size:15px; max-width:620px; margin-bottom:26px;}
+  .cover .chips{display:flex; flex-wrap:wrap; gap:8px; margin-bottom:30px;}
+  .cover .chips span{background:#fff; border:1.5px solid #cfe0d2; color:var(--green2); padding:6px 14px; border-radius:999px;
+      font-size:13px; font-weight:700;}
+  .start-btn{display:inline-flex; align-items:center; gap:8px; background:linear-gradient(135deg,var(--green2),var(--green3));
+      color:#fff; border:none; padding:14px 30px; border-radius:999px; font-size:15px; font-weight:800; cursor:pointer;
+      transition:transform .2s, box-shadow .2s; width:fit-content;}
+  .start-btn:hover{transform:translateY(-3px); box-shadow:0 10px 24px rgba(20,83,45,.3);}
+  .cover .note{margin-top:16px; font-size:12px; color:#a3adb5;}
+
+  /* 封面两栏布局 + 插画 + 数据带 */
+  .cover-main{display:grid; grid-template-columns:1.15fr .85fr; gap:34px; align-items:center; width:100%;}
+  @media (max-width:880px){.cover-main{grid-template-columns:1fr; gap:26px;}}
+  .cover-left{min-width:0;}
+  .cover h1 .gold{color:#a3791f;}
+  .cover-cta{margin-top:6px;}
+  .cover-right{display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px;}
+  .cup-svg{width:min(330px,72%); height:auto; filter:drop-shadow(0 20px 32px rgba(20,83,45,.20));}
+  @media (max-width:880px){.cup-svg{width:min(250px,58%);}}
+  .cup-caption{font-size:11.5px; color:#8a94a0; letter-spacing:.5px;}
+  .cover::after{content:""; position:absolute; left:-130px; bottom:-130px; width:360px; height:360px; border-radius:50%;
+      border:2px dashed rgba(185,138,47,.28); pointer-events:none;}
+  .cover-stats{display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-top:46px; width:100%; position:relative; z-index:2;}
+  @media (max-width:760px){.cover-stats{grid-template-columns:repeat(2,1fr);}}
+  .stat{background:rgba(255,255,255,.82); border:1px solid #dce8e0; border-radius:14px; padding:13px 16px;
+      box-shadow:0 6px 18px rgba(20,83,45,.06);}
+  .stat b{display:block; font-size:19px; font-weight:800; color:var(--green2); line-height:1.35; white-space:nowrap;}
+  .stat b .arrow{color:var(--gold); font-weight:800;}
+  .stat span{font-size:11.5px; color:var(--muted);}
+
+  /* 闭环图 */
+  .loop-fig{text-align:center; margin:8px 0 4px;}
+  .click-tip{font-size:12.5px; color:var(--gold); font-weight:700; text-align:center; margin-bottom:6px;}
+  .layer{cursor:pointer;}
+  .layer:hover{filter:brightness(1.12);}
+
+  /* 详情列表 */
+  .d-block h3{font-size:17px; color:var(--green2); margin-bottom:4px;}
+  .d-block .d-sub{font-size:12.5px; color:var(--muted); margin-bottom:14px; border-bottom:1px dashed var(--line); padding-bottom:10px;}
+  .d-block ul{margin-left:20px;}
+  .d-block li{margin-bottom:9px; font-size:14px;}
+  .d-block b{color:#0f2e1c;}
+  .two-col{display:grid; grid-template-columns:1fr 1fr; gap:16px;}
+  @media (max-width:820px){.two-col{grid-template-columns:1fr;}}
+
+  /* 火因卡片 */
+  .grid5{display:grid; grid-template-columns:repeat(auto-fit,minmax(185px,1fr)); gap:12px;}
+  .hot-card{background:#fff; border:1px solid var(--line); border-radius:14px; padding:18px; cursor:pointer; transition:all .25s;}
+  .hot-card:hover{transform:translateY(-4px); box-shadow:0 8px 18px rgba(20,83,45,.10);}
+  .hot-card.active{border-color:var(--green2); background:#f0f7f2;}
+  .hot-card .ico{font-size:24px; margin-bottom:6px;}
+  .hot-card h4{font-size:14.5px; color:var(--green); margin-bottom:4px;}
+  .hot-card .k{font-size:11px; color:var(--gold); font-weight:800; letter-spacing:1px; margin-bottom:6px; display:block;}
+  .hot-card p{font-size:12.5px; color:var(--muted);}
+  #hotDetail{margin-top:14px; background:#fbfcfb; border:1px solid var(--line); border-radius:12px; padding:16px 20px; font-size:13.5px; min-height:60px;}
+  #hotDetail b{color:var(--green2);}
+
+  /* 图表 */
+  #chartWrap{position:relative;}
+  #chartSvg{width:100%; height:auto; display:block;}
+  .bar:hover{filter:brightness(1.08);}
+  #tip{position:absolute; pointer-events:none; background:#0e3a22; color:#fff; font-size:12px; padding:6px 10px; border-radius:8px;
+      opacity:0; transition:opacity .2s; white-space:nowrap; z-index:5;}
+  #tip b{display:block; font-size:13px;}
+  #eventCard{position:absolute; background:#fff; border:1px solid var(--line); border-radius:12px; padding:14px 16px; font-size:12.5px;
+      box-shadow:0 10px 30px rgba(0,0,0,.12); width:240px; opacity:0; transition:opacity .25s, transform .25s; transform:translateY(6px); z-index:6;}
+  #eventCard.show{opacity:1; transform:none;}
+  #eventCard b{display:block; color:var(--green2); margin-bottom:3px; font-size:13px;}
+  .ev-strip{display:flex; gap:6px; margin-top:14px; flex-wrap:wrap;}
+  .ev-chip{font-size:11.5px; padding:4px 10px; border-radius:999px; border:1.5px solid var(--line); background:#fff; cursor:pointer; color:var(--muted); font-weight:600; transition:all .2s;}
+  .ev-chip:hover{border-color:var(--green2); color:var(--green2);}
+  .ev-chip.on{background:var(--green); border-color:var(--green); color:#fff;}
+
+  /* 竞品对照 */
+  .vs-wrap{display:grid; grid-template-columns:1fr 1fr; gap:16px;}
+  @media (max-width:820px){.vs-wrap{grid-template-columns:1fr;}}
+  .vs-col{border-radius:14px; padding:18px 20px; font-size:13.5px;}
+  .vs-col.l{border:1px solid #f2cccc; background:var(--red-bg);}
+  .vs-col.r{border:1px solid #cfe6d6; background:#f0f7f2;}
+  .vs-col h4{font-size:15px; margin-bottom:10px;}
+  .vs-col.l h4{color:var(--red);} .vs-col.r h4{color:var(--green2);}
+  .vs-item{border-radius:10px; padding:10px 12px; margin-bottom:8px; background:#fff; border:1.5px solid transparent; cursor:pointer; transition:all .2s;}
+  .vs-item b{font-size:13px; display:block; margin-bottom:2px;}
+  .vs-item p{font-size:12px; color:var(--muted);}
+  .vs-col.l .vs-item:hover{border-color:#e4a9a9;}
+  .vs-col.l .vs-item.on{border-color:var(--red); box-shadow:0 4px 12px rgba(185,28,28,.10);}
+  .vs-col.r .vs-item{display:none;}
+  .vs-col.r .vs-item.on{display:block; border-color:var(--green2); animation:pop .35s both;}
+  @keyframes pop{from{opacity:0; transform:translateY(6px);} to{opacity:1; transform:none;}}
+
+  /* 手风琴 */
+  .tabs{display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap;}
+  .tab{font-size:13px; font-weight:700; padding:7px 16px; border-radius:999px; border:1.5px solid var(--line); background:#fff; color:var(--muted); cursor:pointer; transition:all .2s;}
+  .tab:hover{color:var(--green2); border-color:var(--green2);}
+  .tab.on{background:var(--green); border-color:var(--green); color:#fff;}
+  .tabgroup{display:none;}
+  .tabgroup.on{display:block; animation:pop .35s both;}
+  .acc{border:1px solid var(--line); border-radius:12px; margin-bottom:10px; background:#fff; overflow:hidden;}
+  .acc-head{padding:13px 16px; cursor:pointer; display:flex; justify-content:space-between; align-items:center; gap:10px; transition:background .2s;}
+  .acc-head:hover{background:#f7faf7;}
+  .acc-head h4{font-size:14px; color:var(--green2); flex:1;}
+  .acc-head .now{font-size:11px; color:var(--muted); text-align:right;}
+  .acc-head .ar{font-size:11px; color:var(--green2); transition:transform .3s; font-weight:800;}
+  .acc.open .ar{transform:rotate(90deg);}
+  .acc-body{max-height:0; overflow:hidden; transition:max-height .45s ease;}
+  .acc-body .in{padding:4px 16px 14px; font-size:13px;}
+  .acc-body ul{margin:6px 0 0 18px;}
+  .acc-body li{margin-bottom:6px;}
+  .acc.open{border-color:#bfd8c6;}
+  .acc.open .acc-head{background:#f3f8f5;}
+
+  .sum-card{background:linear-gradient(135deg,#0e3a22,#1a6b3c); color:#fff; border-radius:18px; padding:34px 38px;}
+  .sum-card h3{font-size:17px; margin-bottom:12px; color:#ffd98a;}
+  .sum-card p{font-size:14.5px; line-height:1.9;}
+  .sum-card .hl2{color:#ffd98a; font-weight:700;}
+  .btn-row{display:flex; gap:10px; margin-top:20px; flex-wrap:wrap;}
+  .btn{display:inline-flex; align-items:center; gap:6px; padding:10px 20px; border-radius:999px; font-size:13.5px; font-weight:700; border:none; cursor:pointer; transition:transform .2s, box-shadow .2s;}
+  .btn:hover{transform:translateY(-2px); box-shadow:0 8px 18px rgba(0,0,0,.18);}
+  .btn.gold{background:var(--gold); color:#fff;}
+  .btn.ghost{background:rgba(255,255,255,.14); color:#fff; border:1px solid rgba(255,255,255,.35);}
+  .btn.green{background:var(--green2); color:#fff;}
+
+  footer{color:var(--muted); font-size:12px; margin-top:24px; padding:0 4px;}
+
+  /* 打印：所有页展开 */
+  @media print{
+    body{overflow:visible; font-size:12px;}
+    .deck{height:auto; overflow:visible;}
+    .slide{position:static; transform:none !important; overflow:visible; page-break-after:always; height:auto;}
+    .slide-inner{padding:40px 10px;}
+    nav.top,.pnav,.hint,.click-tip,.start-btn{display:none !important;}
+    .slide.current .reveal{opacity:1;}
+    .acc{page-break-inside:avoid;} .acc-body{max-height:none !important;}
+    .vs-col.r .vs-item{display:block;}
+    .tabgroup{display:block;}
+  }
+</style>
+</head>
+<body>
+
+<nav class="top">
+  <div class="logo" onclick="goTo(0)">Stanley<span>Quencher</span> · 案例拆解</div>
+  <div class="pageno"><b id="curNo">01</b> / <span id="totNo">10</span></div>
+</nav>
+
+<div class="hint">← → 翻页 · 也可用底部按钮</div>
+
+<div class="deck" id="deck">
+
+  <!-- ============ P1 封面 ============ -->
+  <section class="slide active" data-title="封面">
+    <div class="slide-inner">
+      <div class="cover">
+        <div class="cover-main">
+          <div class="cover-left">
+            <span class="tag">笔试作业</span>
+            <h1>Stanley Quencher<br><span class="gold">增长案例拆解</span></h1>
+            <div class="chips">
+              <span>#人群重定义</span><span>#色彩心理学</span><span>#KOC冷启动</span><span>#Drop稀缺</span><span>#UGC飞轮</span>
+            </div>
+            <div class="cover-cta">
+              <button class="start-btn" onclick="goTo(1)">开始拆解 →</button>
+              <div class="note">支持键盘 ← → 翻页，也可以点底部圆点</div>
+            </div>
+          </div>
+          <div class="cover-right">
+            <svg class="cup-svg" viewBox="0 0 300 330" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <ellipse cx="150" cy="306" rx="96" ry="13" fill="#14532d" opacity=".10"/>
+              <g>
+                <path d="M196,126 C254,126 254,230 196,230" fill="none" stroke="#1a6b3c" stroke-width="16" stroke-linecap="round"/>
+                <path d="M196,126 C244,126 244,230 196,230" fill="none" stroke="#2c8a58" stroke-width="8" stroke-linecap="round" opacity=".55"/>
+              </g>
+              <rect x="62" y="98" width="134" height="194" rx="24" fill="#ffffff" stroke="#1a6b3c" stroke-width="4"/>
+              <rect x="70" y="120" width="118" height="26" rx="13" fill="#f2c4ce"/>
+              <rect x="70" y="154" width="118" height="26" rx="13" fill="#b98a2f" opacity=".9"/>
+              <rect x="70" y="188" width="118" height="26" rx="13" fill="#9db8d9" opacity=".9"/>
+              <rect x="70" y="222" width="118" height="26" rx="13" fill="#f6e3c5"/>
+              <text x="129" y="272" text-anchor="middle" font-size="11.5" font-weight="800" fill="#1a6b3c" letter-spacing="2">STANLEY</text>
+              <rect x="56" y="74" width="146" height="32" rx="12" fill="#1a6b3c"/>
+              <rect x="56" y="74" width="146" height="15" rx="7.5" fill="#2c8a58"/>
+              <rect x="116" y="60" width="28" height="17" rx="8" fill="#14532d"/>
+              <rect x="128" y="63" width="7" height="8" rx="3.5" fill="#f2c4ce"/>
+              <rect x="24" y="152" width="26" height="26" rx="7" fill="#dcefe6" stroke="#b7d9c8" stroke-width="2" transform="rotate(-12 37 165)"/>
+              <rect x="31" y="159" width="10" height="10" rx="3" fill="#ffffff" opacity=".75"/>
+              <path d="M266,98 C266,98 282,120 282,130 a8,8 0 1 1 -16,0 C266,120 266,98 266,98 z" fill="#9fc7e8"/>
+              <circle cx="256" cy="122" r="4.5" fill="#9fc7e8"/>
+              <text x="244" y="88" text-anchor="middle" font-size="21" font-weight="800" fill="#b98a2f">$</text>
+              <path d="M46,82 l3.4,7 7.6,1.1 -5.5,5.3 1.3,7.5 -6.8,-3.6 -6.8,3.6 1.3,-7.5 -5.5,-5.3 7.6,-1.1 z" fill="#b98a2f" opacity=".6"/>
+              <circle cx="250" cy="190" r="5" fill="#b98a2f"/>
+              <circle cx="260" cy="212" r="3.5" fill="#b98a2f" opacity=".7"/>
+              <circle cx="38" cy="122" r="4.5" fill="#b98a2f" opacity=".8"/>
+            </svg>
+            <div class="cup-caption">Quencher 40oz · 手柄 + 车载杯架适配</div>
+          </div>
+        </div>
+        <div class="cover-stats">
+          <div class="stat"><b>$73M <span class="arrow">→</span> $800M+</b><span>公司收入 2019 → 2024</span></div>
+          <div class="stat"><b>10亿+</b><span>#stanleytumbler 播放量</span></div>
+          <div class="stat"><b>97.7%</b><span>首批团购用户是女性</span></div>
+          <div class="stat"><b>+275%</b><span>2023 年销量增速</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ P2 全链路总览 ============ -->
+  <section class="slide" data-title="整体链路">
+    <div class="slide-inner">
+      <div class="sec-head"><span class="no">01</span><h2>整体链路</h2></div>
+      <p class="sec-sub">下面这张图是我对整个增长链路的理解，点每一层可以跳到对应的详情页。</p>
+
+      <div class="card reveal">
+        <div class="click-tip">点任意一层，跳到对应环节的详情</div>
+        <div class="loop-fig">
+        <svg viewBox="0 0 880 330" width="100%" style="max-width:820px;font-family:inherit">
+          <g font-size="13">
+            <g class="layer" data-goto="2">
+              <rect x="40" y="20" width="170" height="92" rx="12" fill="#1a6b3c"/>
+              <text x="125" y="52" fill="#fff" font-weight="800" font-size="15" text-anchor="middle">① 流量种草</text>
+              <text x="125" y="74" fill="#eaf6ef" font-size="11.5" text-anchor="middle">KOC · 内容矩阵</text>
+              <text x="125" y="90" fill="#eaf6ef" font-size="11.5" text-anchor="middle">事件营销 · 联名</text>
+            </g>
+            <g class="layer" data-goto="3">
+              <rect x="355" y="20" width="170" height="92" rx="12" fill="#22734a"/>
+              <text x="440" y="52" fill="#fff" font-weight="800" font-size="15" text-anchor="middle">② 承接转化</text>
+              <text x="440" y="74" fill="#eaf6ef" font-size="11.5" text-anchor="middle">DTC + Target</text>
+              <text x="440" y="90" fill="#eaf6ef" font-size="11.5" text-anchor="middle">Drop · 多杯复购</text>
+            </g>
+            <g class="layer" data-goto="4">
+              <rect x="670" y="20" width="170" height="92" rx="12" fill="#2c8a58"/>
+              <text x="755" y="52" fill="#fff" font-weight="800" font-size="15" text-anchor="middle">③ 履约服务</text>
+              <text x="755" y="74" fill="#eaf6ef" font-size="11.5" text-anchor="middle">产能 · 控量</text>
+              <text x="755" y="90" fill="#eaf6ef" font-size="11.5" text-anchor="middle">终身质保</text>
+            </g>
+            <g class="layer" data-goto="4">
+              <rect x="355" y="180" width="170" height="92" rx="12" fill="#b98a2f"/>
+              <text x="440" y="212" fill="#fff" font-weight="800" font-size="15" text-anchor="middle">④ 用户沉淀</text>
+              <text x="440" y="234" fill="#fdf6e6" font-size="11.5" text-anchor="middle">UGC 回流</text>
+              <text x="440" y="250" fill="#fdf6e6" font-size="11.5" text-anchor="middle">身份认同 · 裂变</text>
+            </g>
+          </g>
+          <g stroke="#14532d" stroke-width="2.5" fill="none">
+            <path d="M210,66 C260,66 305,66 353,66" marker-end="url(#q1)"/>
+            <path d="M525,66 C575,66 620,66 668,66" marker-end="url(#q2)"/>
+            <path d="M755,112 C755,150 440,158 440,178" marker-end="url(#q3)"/>
+            <path d="M440,272 C440,300 125,300 125,114" marker-end="url(#q4)" stroke-dasharray="6,4"/>
+            <path d="M355,226 C300,226 230,226 210,190 C190,155 170,120 158,114" marker-end="url(#q5)" stroke-dasharray="6,4"/>
+          </g>
+          <defs>
+            <marker id="q1" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto"><path d="M0,0 L9,4 L0,8 z" fill="#14532d"/></marker>
+            <marker id="q2" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto"><path d="M0,0 L9,4 L0,8 z" fill="#14532d"/></marker>
+            <marker id="q3" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto"><path d="M0,0 L9,4 L0,8 z" fill="#14532d"/></marker>
+            <marker id="q4" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto"><path d="M0,0 L9,4 L0,8 z" fill="#14532d"/></marker>
+            <marker id="q5" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto"><path d="M0,0 L9,4 L0,8 z" fill="#14532d"/></marker>
+          </defs>
+          <g font-size="11.5" fill="#14532d" font-weight="700">
+            <text x="125" y="318" text-anchor="middle">UGC 回流反哺流量（整个循环能转起来的关键）</text>
+          </g>
+        </svg>
+        </div>
+      </div>
+
+      <div class="card reveal" style="margin-top:14px; background:var(--gold-bg); border-color:#e4d5ab;">
+        <b style="color:#7a5a16;">用一句话概括这条链路：</b><span style="font-size:13.5px; color:#57441a;">KOC 先测出需求，UGC 事件把热度引爆，社媒持续种草，独立站和 Target 承接转化，限量联名刺激复购，最后 UGC 回流反哺下一轮流量。它不是传统的"买广告、卖货"，而是靠用户内容自己转起来的一个循环，这也是我觉得这个案例最值得拆的地方。</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ P3 种草层 ============ -->
+  <section class="slide" data-title="环节一 · 种草">
+    <div class="slide-inner">
+      <div class="sec-head"><span class="no">02</span><h2>第一步：让用户先"看见"，再"想要"</h2></div>
+      <p class="sec-sub">这层做的是曝光，但没花大钱投广告，靠的是真实用户的口碑起量。</p>
+
+      <div class="card reveal">
+        <div class="d-block">
+          <ul>
+            <li>起量靠的是 The Buy Guide 这个生活方式博客，三位妈妈博主自发测评，品牌看到数据后主动接洽合作。首批 1 万只，前 5000 只 4 天售罄，后 5000 只 1 小时抢空。</li>
+            <li>TikTok 和 IG 上是腰部博主加海量 UGC 的日常内容：通勤、开车、办公室、亲子，什么场景都有。#WaterTok、#stanleytumbler 的话题运营一直在做，#stanleytumbler 累计播放量 10 亿以上。</li>
+            <li>视觉上走的是 ASMR 路线：冰块、慢动作、马卡龙色。"This cup fits in my car cup holder"这句文案能火，是因为它戳中了一个特别具体的日常痛点。</li>
+            <li>事件营销最有名的是"汽车自燃、杯子完好、冰块没化"那条原生视频，9400 万播放。品牌 24 小时内让总裁出镜回应，还送了车主一辆新车，把一个民间热点变成了品牌资产。</li>
+            <li>联名限定款主要当钩子用：明星、IP、零售联名加季节限定色，每次上新都有话题度，流量是持续进来的。</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="card reveal" style="margin-top:14px; border-color:#c9d9f4; background:var(--blue-bg);">
+        <b style="color:var(--blue);">我的理解：</b>种草层解决的是"声量"，关键不是品牌自己说自己多好，而是让对的人替你说。联名和热点事件的本质，是把一次偶然的爆红，变成可以反复使用的流量杠杆。
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ P4 承接层 ============ -->
+  <section class="slide" data-title="环节二 · 承接">
+    <div class="slide-inner">
+      <div class="sec-head"><span class="no">03</span><h2>第二步：热度来了，货得买得到</h2></div>
+      <p class="sec-sub">流量落地到成交这一步，核心是"热度在哪里，货就在哪里"。</p>
+
+      <div class="card reveal">
+        <div class="d-block">
+          <ul>
+            <li>渠道上走双线：DTC 独立站承接社媒流量，下单的同时把用户沉淀下来；线下深度绑定 Target，靠货架陈列承接。"线上种草、线下随手可买"，转化门槛一下就低了。</li>
+            <li>落地页讲的是"颜色故事"：首页是颜色矩阵，还有个 Quiz 帮你测"本命色"，停留时间明显拉长。加购时推荐吸管盖、贴纸这些配件拉客单价，再用"终身质保"消掉 $45 这个价格的心理阻力。</li>
+            <li>Drop 限量发售是另一个手段：限定款限时上架、秒售罄，抢不到的人反而会发求购、晒单的内容，流量这个循环自己就转起来了。</li>
+            <li>复购靠多配色：配色上新跟美甲、穿搭、汽车内饰这些场景绑在一起，等于给"再来一只"找了个正当理由，客单价和复购率都上去了。</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="card reveal" style="margin-top:14px; border-color:#c9d9f4; background:var(--blue-bg);">
+        <b style="color:var(--blue);">这层解决的是"买得到"：</b>DTC 加零售双引擎的好处是，社媒热度可以马上变现，不会出现"广告打了、货买不到"的漏斗漏损。
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ P5 履约+沉淀 ============ -->
+  <section class="slide" data-title="环节三 · 履约与沉淀">
+    <div class="slide-inner">
+      <div class="sec-head"><span class="no">04</span><h2>供应链保供给，用户沉淀让循环转起来</h2></div>
+      <p class="sec-sub">前半段是履约和稀缺的平衡，后半段是用户沉淀。</p>
+
+      <div class="two-col">
+        <div class="card reveal">
+          <div class="d-block">
+            <h3>③ 履约服务层</h3>
+            <div class="d-sub">产能、稀缺与信任</div>
+            <ul>
+              <li>产能上以中国制造为主，保证大货能跟上；限量款则是刻意控量，维持稀缺感，不盲目放大产能。</li>
+              <li>"终身质保"把信任建立起来了，但短板也明显：杯盖、吸管这些配件更换流程很繁琐，售后响应偏慢。这个既是竞品的切入点，也是 Stanley 自己该改的地方。</li>
+            </ul>
+          </div>
+        </div>
+        <div class="card reveal">
+          <div class="d-block">
+            <h3>④ 用户沉淀层</h3>
+            <div class="d-sub">复购与裂变：身份认同驱动自传播</div>
+            <ul>
+              <li>用户自发晒"水杯墙"、收藏限定款，品牌官方会下场互动，等于给用户发了个"收藏家"身份，UGC 又回流到内容池。</li>
+              <li>社群话题围绕喝水打卡、环保、女性生活态度展开，产品从"一个杯子"变成了"一种生活方式的符号"。</li>
+              <li>整个循环的关键，就是二次传播能反哺第一层的流量种草，飞轮这才转得起来。</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ P6 火因 ============ -->
+  <section class="slide" data-title="火的原因">
+    <div class="slide-inner">
+      <div class="sec-head"><span class="no">05</span><h2>它到底为什么火：我的归因</h2></div>
+      <p class="sec-sub">下面五张卡片是我归因的五个角度，点一下看展开。</p>
+
+      <div class="kpi-row reveal">
+        <div class="kpi"><div class="v">$73M <small>→ $800M+</small></div><div class="l">公司收入 2019 到 2024，几乎全靠这一个 SKU</div></div>
+        <div class="kpi"><div class="v">+275% <small>YoY</small></div><div class="l">Quencher 年销量增速（2023，公开报道口径）</div></div>
+        <div class="kpi gold"><div class="v">97.7%</div><div class="l">首批团购用户是女性，25-45 岁接近 100%</div></div>
+        <div class="kpi hot"><div class="v">10亿+</div><div class="l">#StanleyTumbler 累计播放量</div></div>
+        <div class="kpi hot"><div class="v">−35%</div><div class="l">2025 Q3 销量较巅峰回落，反噬信号</div></div>
+      </div>
+
+      <div class="grid5 reveal">
+        <div class="hot-card active" data-h="0"><div class="ico">1</div><span class="k">产品本身</span><h4>断层优势是真的</h4><p>真空隔热保冷数小时，手柄加 40oz 大容量能塞进车载杯架。但最关键的是人群重定义：从蓝领户外男转向都市女性。</p></div>
+        <div class="hot-card" data-h="1"><div class="ico">2</div><span class="k">色彩心理学</span><h4>卖的不是杯子，是配饰</h4><p>季节限定色制造 FOMO，为了集齐颜色反复购买，一个耐用品突破了"买一次就够"的复购魔咒。</p></div>
+        <div class="hot-card" data-h="2"><div class="ico">3</div><span class="k">口碑打法</span><h4>去中心化，品牌退到后面</h4><p>KOC 真实测评冷启动，大量自来水 UGC 自发生产，还能把负面转正面：杯套易脏反而催生了第三方二创。</p></div>
+        <div class="hot-card" data-h="3"><div class="ico">4</div><span class="k">渠道承接</span><h4>全渠道，不押一个篮子</h4><p>DTC 独立站沉淀用户，Target、星巴克线下承接，"线上种草、线下随手可买"，转化门槛降了一大截。</p></div>
+        <div class="hot-card" data-h="4"><div class="ico">5</div><span class="k">组织决策</span><h4>敢在悬崖边重新下注</h4><p>2019 年濒临停产，管理层看了民间团购数据后果断调头，改定位、改配色、改营销，没被百年历史捆住。</p></div>
+      </div>
+      <div class="card reveal" id="hotDetail">
+        <b>产品本身：断层优势是真的</b> 真空隔热让"保冷数小时、冰块不化"成了可验证的功能事实；手柄加 40oz 大容量、能塞进车载杯架，正好打在欧美用户"开车喝冰饮"的日常场景上。但比功能更重要的是人群重定义：放弃蓝领户外男性，转向 25-45 岁都市女性（通勤、开车、办公室、亲子），配色体系贴合女性审美，用户为情绪和社交价值买单，不只是为保温买单。基础款打底，季节限定和联名款迭代，收藏属性把多杯复购带起来了。
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ P7 增长数据 ============ -->
+  <section class="slide" data-title="增长数据">
+    <div class="slide-inner">
+      <div class="sec-head"><span class="no">06</span><h2>增长数据：六年翻了十倍</h2></div>
+      <p class="sec-sub">悬停柱子看具体数字，点下面的年份标签看当时发生了什么。</p>
+
+      <div class="card chart-card reveal">
+        <div class="sec-head" style="margin-bottom:8px;"><h2 style="font-size:16px;">公司收入变化（2019-2024，百万美元）</h2></div>
+        <div id="chartWrap">
+          <svg id="chartSvg" viewBox="0 0 880 320" preserveAspectRatio="xMidYMid meet"></svg>
+          <div id="tip"></div>
+          <div id="eventCard"><b></b><span></span></div>
+        </div>
+        <div class="ev-strip" id="evStrip">
+          <span class="ev-chip" data-e="0">2017 · The Buy Guide</span>
+          <span class="ev-chip" data-e="1">2019 · 濒临停产</span>
+          <span class="ev-chip" data-e="2">2020 · Reilly 上任</span>
+          <span class="ev-chip" data-e="3">2023 · 爆火之年</span>
+          <span class="ev-chip" data-e="4">2025 · 被 Owala 反超</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ P8 竞品反超 ============ -->
+  <section class="slide" data-title="竞品反超">
+    <div class="slide-inner">
+      <div class="sec-head"><span class="no">07</span><h2>如果我是竞品，我会怎么打</h2></div>
+      <p class="sec-sub">左边是我认为 Stanley 的破绽，点任意一条，右边是我会对应的打法。</p>
+
+      <div class="vs-wrap reveal">
+        <div class="vs-col l">
+          <h4>Stanley 的破绽（进攻机会点）</h4>
+          <div class="vs-item" data-v="0"><b>① 不防漏、重、难清洗</b><p>杯盖不能倒置防漏，基本只适合桌面和车载；40oz 空杯接近 2 磅；杯盖缝隙多，藏污纳垢不好洗。</p></div>
+          <div class="vs-item" data-v="1"><b>② 铅工艺争议</b><p>底部真空密封用了铅粒，正常使用是安全的，但舆论风险一直悬着。</p></div>
+          <div class="vs-item" data-v="2"><b>③ $45 的高溢价</b><p>同性能的竞品价格能低一半，价格敏感的用户有明确的替代选择。</p></div>
+          <div class="vs-item" data-v="3"><b>④ 颜色营销审美疲劳</b><p>迭代基本集中在换颜色，底层结构没什么创新，越来越多人"看腻了"。</p></div>
+          <div class="vs-item" data-v="4"><b>⑤ 限量缺货流失</b><p>Drop 秒空，等补货要很久，意向用户转头就买了别家。</p></div>
+          <div class="vs-item" data-v="5"><b>⑥ 流量单点依赖</b><p>高度依赖 TikTok 热点和联名爆款，没有稳定的生命周期运营，人群也比较单一。</p></div>
+        </div>
+        <div class="vs-col r">
+          <h4>我对应的反超打法</h4>
+          <div class="vs-item on" data-v="0"><b>场景突围（类似 Quencher Pro 的思路）</b><p>磁吸防漏盖加便携提环，能直接丢进背包不洒漏；轻量化、可拆卸无死角结构；主打"无铅真空密封"的工艺叙事；配件做成复购点：挂绳、替换吸管、多种杯盖。</p></div>
+          <div class="vs-item" data-v="1"><b>安全即卖点</b><p>把"无铅工艺"作为核心叙事直接对标，配合检测报告和 KOL 实测，抢对安全敏感的宝妈客群。</p></div>
+          <div class="vs-item" data-v="2"><b>价格卡位 $34.9</b><p>卡在 $34.9，附赠杯架适配器，还在竞品投放的关键词（比如"cup holder"）下截流，直接打性价比。</p></div>
+          <div class="vs-item" data-v="3"><b>去颜色化，做 DIY 模块化</b><p>"Build-Your-Own"可更换外壳，麂皮、磨砂、镜面任选，把"颜色复购"变成"换壳复购"。Frank Green 走的就是这条路，美国收入连年翻倍。</p></div>
+          <div class="vs-item" data-v="4"><b>稳定供给加预约机制</b><p>小批量上新、以现货为主，不做饥饿营销；高热度款设预约排队加优惠券，把意向用户先留住。</p></div>
+          <div class="vs-item" data-v="5"><b>场景错位加轻科技</b><p>主攻运动健身、户外、学生通勤的内容场景；温度数显、NFC 饮水记录 App 瞄准健身科技人群；会员体系加用户共创做留存。</p></div>
+        </div>
+      </div>
+
+      <div class="card reveal" style="margin-top:14px;">
+        <b style="color:var(--red);">我的判断：</b>不要和 Stanley 拼配色、拼网红热度，而是<span style="color:var(--green2); font-weight:700;">抓产品硬伤，从场景、工艺、使用体验建立差异化，再用稳定供给和生命周期运营，规避它流量波动、缺货的短板</span>。现实里 Owala 就是这么反超的：FreeSip 双饮口防漏专利加 $28-38 的价格带，再加 Z 世代人群错位，2025 年 8 月月销量第一次超过 Stanley，约 94 万对 72 万只。
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ P9 内部改进 ============ -->
+  <section class="slide" data-title="内部改进">
+    <div class="slide-inner">
+      <div class="sec-head"><span class="no">08</span><h2>如果我是 Stanley 的增长负责人，我会改什么</h2></div>
+      <p class="sec-sub">站在品类之王的视角，既要防竞品偷家，也要把存量用户盘活。我挑了三个最值得做的方向，点条目看展开。</p>
+
+      <div class="tabs reveal">
+        <span class="tab on" data-tab="g1">产品与履约端</span>
+        <span class="tab" data-tab="g2">流量与增长端</span>
+        <span class="tab" data-tab="g3">私域与运营端</span>
+      </div>
+
+      <div class="tabgroup on" id="g1">
+        <div class="acc open">
+          <div class="acc-head"><h4>产品与用户反馈闭环</h4><span class="now">现状：只换颜色，不修结构</span><span class="ar">▶</span></div>
+          <div class="acc-body"><div class="in">
+            <ul>
+              <li>在独立站和社媒评论区搭一套反馈抓取机制，用户增长团队联动产品团队定期出痛点报告，把漏水、难清洗、太重这些问题纳入迭代优先级。竞品打的正是这些硬伤，这个闭环是先把墙砌起来。</li>
+              <li>配件 DTC 化：替换杯盖、吸管、便携配件单独卖，既是复购收入来源，也能把售后环节从"麻烦"变成"生意"。</li>
+              <li>用户共创不止于配色，用户提的结构改进方案也进测试池，让老用户参与定义下一代产品。</li>
+            </ul>
+          </div></div>
+        </div>
+      </div>
+
+      <div class="tabgroup" id="g2">
+        <div class="acc">
+          <div class="acc-head"><h4>流量结构优化，降低对偶然爆款的依赖</h4><span class="now">现状：流量随热点波动，没有自有资产</span><span class="ar">▶</span></div>
+          <div class="acc-body"><div class="in">
+            <ul>
+              <li>流量分层：一部分预算维持 TikTok 原生 UGC，同时补搜索流量、邮件营销、私域会员。爆款会过气，自有渠道不会。</li>
+              <li>存量激活：已购用户做生命周期运营，用邮件、站内推送推配件和新品，挖掘复购而不是一味拉新，拉新成本只会越来越贵。</li>
+              <li>内容矩阵多元化，补运动、极简、家庭场景，把圈层从"都市女性"往外扩，也给后续品类扩张铺路。</li>
+            </ul>
+          </div></div>
+        </div>
+      </div>
+
+      <div class="tabgroup" id="g3">
+        <div class="acc">
+          <div class="acc-head"><h4>私域数字化："Stanley Passport"数字身份码</h4><span class="now">现状：用户忠诚度没抓手，流失了都不知道</span><span class="ar">▶</span></div>
+          <div class="acc-body"><div class="in">
+            <ul>
+              <li>杯底激光刻一个隐秘二维码，扫码激活"斯坦利护照"：验真伪打假货；解锁调色故事这些独家内容；每日扫码打卡攒 Hydration Points，兑换绝版吸管盖、联名杯套。</li>
+              <li>这解决的是耐用品低频交互的死穴，让品牌从"冰箱里的杯子"变成"手机里的养成游戏"，品牌第一次能每天触达用户。</li>
+              <li>连续 7 天没扫码就是沉睡预警，定向发 $5 券激活；老用户召回和新品触达都有了抓手，复购周期从"年"压到"季度"。</li>
+            </ul>
+          </div></div>
+        </div>
+      </div>
+
+      <div class="card reveal" style="margin-top:14px; border-color:#c9d9f4; background:var(--blue-bg);">
+        <b style="color:var(--blue);">为什么选这三个：</b>反馈闭环守产品（堵住竞品攻击的硬伤），流量结构稳增长（不再押注偶然爆款），数字身份码做资产（把用户握在自己手里）。三个方向分别对应守住产品、稳住流量、留住用户，核心就一句话：把"爆款红利"沉淀成"用户资产"。
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ P10 总结 ============ -->
+  <section class="slide" data-title="总结">
+    <div class="slide-inner">
+      <div class="sec-head"><span class="no">09</span><h2>最后：这个案例给我的启发</h2></div>
+      <div class="card sum-card reveal">
+        <h3>总结</h3>
+        <p>Stanley Quencher 的爆红，本质是<span class="hl2">人群重定义、产品断层优势、色彩心理学、去中心化口碑、全渠道承接</span>这五件事凑齐了，然后用"以用户内容为核心的自增长循环"替代了"买广告卖货"的旧模式。它的短板也很明确：不防漏、重、高溢价、缺货、流量单点依赖，竞品反超的正确姿势是<span class="hl2">打产品硬伤和场景战，而不是跟它拼配色</span>。如果我是 Stanley 自己的增长负责人，核心命题就是：把偶然的<span class="hl2">爆款红利，沉淀成可以持续运营的用户资产</span>。</p>
+        <div class="btn-row">
+          <button class="btn gold" onclick="window.print()">打印 / 存为 PDF</button>
+          <button class="btn ghost" onclick="goTo(0)">回到封面</button>
+        </div>
+      </div>
+      <footer style="margin-top:18px;">这份作业以"本公司 = Stanley"的视角来写，数据来自 CNBC、Forbes、Circana/Stackline、国泰海通证券研报等公开报道，个别数字是估算，以官方口径为准。页面是自包含单文件，可离线打开，打印时自动展开全部内容。</footer>
+    </div>
+  </section>
+
+</div>
+
+<!-- 底部导航 -->
+<div class="pnav">
+  <button class="btn" id="prevBtn" onclick="goTo(cur-1)">← 上一页</button>
+  <div class="dots" id="dots"></div>
+  <button class="btn" id="nextBtn" onclick="goTo(cur+1)">下一页 →</button>
+</div>
+
+<script>
+/* ============ 翻页引擎 ============ */
+const slides = document.querySelectorAll('.slide');
+const total = slides.length;
+const dotsBox = document.getElementById('dots');
+let cur = 0;
+let chartDone = false;
+
+document.getElementById('totNo').textContent = String(total).padStart(2,'0');
+for (let i = 0; i < total; i++){
+  const d = document.createElement('button');
+  d.className = 'dot'; d.title = slides[i].dataset.title;
+  d.addEventListener('click', () => goTo(i));
+  dotsBox.appendChild(d);
+}
+
+function goTo(n){
+  n = Math.max(0, Math.min(total-1, n));
+  if (n === cur) return;
+  cur = n;
+  slides.forEach((s, i) => {
+    s.classList.toggle('active', i === cur);
+    s.classList.toggle('current', i === cur);
+    s.style.transform = 'translateX(' + ((i - cur) * 100) + '%)';
+  });
+  document.getElementById('curNo').textContent = String(cur+1).padStart(2,'0');
+  document.getElementById('prevBtn').disabled = cur === 0;
+  document.getElementById('nextBtn').disabled = cur === total-1;
+  document.querySelectorAll('.dot').forEach((d,i) => d.classList.toggle('on', i === cur));
+  // 页内滚动回顶
+  slides[cur].scrollTop = 0;
+  // 触发图表动画
+  if (cur === 6 && !chartDone){ chartDone = true; setTimeout(animateBars, 350); }
+}
+// 初始定位
+slides.forEach((s, i) => { s.classList.toggle('current', i === 0); s.style.transform = 'translateX(0%)'; });
+document.getElementById('prevBtn').disabled = true;
+
+/* 键盘翻页 */
+document.addEventListener('keydown', e => {
+  if (['ArrowRight','ArrowDown','PageDown',' '].includes(e.key)){ e.preventDefault(); goTo(cur+1); }
+  else if (['ArrowLeft','ArrowUp','PageUp'].includes(e.key)){ e.preventDefault(); goTo(cur-1); }
+  else if (e.key === 'Home'){ goTo(0); }
+  else if (e.key === 'End'){ goTo(total-1); }
+});
+
+/* 触摸滑动 */
+let tx = 0;
+document.addEventListener('touchstart', e => { tx = e.touches[0].clientX; }, {passive:true});
+document.addEventListener('touchend', e => {
+  const dx = e.changedTouches[0].clientX - tx;
+  if (Math.abs(dx) > 60){ dx < 0 ? goTo(cur+1) : goTo(cur-1); }
+}, {passive:true});
+
+/* 漏斗层点击跳页 */
+document.querySelectorAll('.layer').forEach(l => {
+  l.addEventListener('click', () => goTo(+l.dataset.goto));
+});
+
+/* ============ 火因卡片 ============ */
+const hotTexts = [
+  '<b>产品本身：断层优势是真的</b> 真空隔热让"保冷数小时、冰块不化"成了可验证的功能事实；手柄加 40oz 大容量、能塞进车载杯架，正好打在欧美用户"开车喝冰饮"的日常场景上。但比功能更重要的是人群重定义：放弃蓝领户外男性，转向 25-45 岁都市女性（通勤、开车、办公室、亲子），配色体系贴合女性审美，用户为情绪和社交价值买单，不只是为保温买单。基础款打底，季节限定和联名款迭代，收藏属性把多杯复购带起来了。',
+  '<b>色彩心理学：卖的不是杯子，是配饰</b> 季节限定色制造 FOMO（错失恐惧），用户为了集齐颜色反复购买，一个耐用品就这样突破了"买一次就够"的复购魔咒。"Stanley Wall"（整墙收藏）成了社交景观，把耐用品变成了可收集、可炫耀的社交资产。',
+  '<b>口碑打法：去中心化，品牌退到后面</b> KOC 真实测评冷启动（The Buy Guide），原生内容的可信度比硬广高得多；大量"自来水"UGC 自发生产；还擅长把负面转正面，杯套易脏反而催生了第三方便携杯套的二创；24 小时舆情响应把民间热点变成品牌资产，车烧事件、铅争议回应都是现成案例。内容不推销产品，推销的是生活方式。',
+  '<b>渠道承接：全渠道，不押一个篮子</b> DTC 独立站承接社媒流量、沉淀用户资产；同时深度绑定 Target、星巴克这些线下零售，线上种草、线下随手可买，O2O 闭环把转化门槛降了一大截，也避免了纯 DTC 品牌流量全押线上广告的风险。',
+  '<b>组织决策：敢在悬崖边重新下注</b> 这产品 2019 年濒临停产，管理层看到民间团购数据后果断调转资源：改定位、改配色、改营销，没被百年品牌的历史绑住，从"男性户外工具"转型成"女性生活方式"。这种决策勇气，很多百年品牌其实做不到。'
+];
+document.querySelectorAll('.hot-card').forEach(c => {
+  c.addEventListener('click', () => {
+    document.querySelectorAll('.hot-card').forEach(x => x.classList.remove('active'));
+    c.classList.add('active');
+    document.getElementById('hotDetail').innerHTML = hotTexts[+c.dataset.h];
+  });
+});
+
+/* ============ 柱状图 ============ */
+const data = [
+  {y:2019, v:73,  e:'濒临停产，The Buy Guide 团购验证了需求'},
+  {y:2020, v:94,  e:'前 Crocs CMO Reilly 上任，重建 DTC、转向女性定位'},
+  {y:2021, v:194, e:'颜色革命加星巴克联名，收入翻倍'},
+  {y:2022, v:402, e:'Drop Sale 起量，收入再翻倍'},
+  {y:2023, v:750, e:'爆火之年：#StanleyTumbler 10 亿播放，Quencher 涨 275%'},
+  {y:2024, v:800, e:'收入到 $800M+，同时铅争议、换车事件发酵'}
+];
+const events = [
+  {t:'2017 · The Buy Guide 团购', d:'三位妈妈博主用批发价买了约 1 万只自销：前 5000 只 4 天售罄，后 5000 只 1 小时抢空。品牌从这单拿到第一批用户画像：97.7% 是女性，25-45 岁接近 100%。'},
+  {t:'2019 · 濒临停产', d:'40oz Quencher 面向男性户外客群卖不动，公司放弃补货。回头看，这是"人群错位"，不是"产品不行"。'},
+  {t:'2020 · Reilly 上任', d:'操盘过 Crocs 的 Terence Reilly 出任全球总裁，把"丑萌爆款"的方法论带了过来：重建 DTC 官网、转向女性人群、大量上新配色。'},
+  {t:'2023 · 爆火之年', d:'#StanleyTumbler 播放量破 10 亿，Quencher 销量同比涨 275%；Target 多次售罄，情人节、圣诞限定引发排队抢购，全年收入约 $750M。'},
+  {t:'2025 · 被 Owala 反超', d:'稀缺疲劳、黄牛、身份稀释集中爆发，Q3 销量较巅峰回落约 35%。Owala 靠双饮口防漏专利和更低价格，8 月月销首次反超，约 94 万对 72 万只。'}
+];
+const svg = document.getElementById('chartSvg');
+const W = 880, H = 320, padL = 66, padR = 20, padT = 24, padB = 44;
+const cw = W - padL - padR, ch = H - padT - padB;
+const maxV = 850, n = data.length, bw = cw / n * 0.52;
+const tip = document.getElementById('tip');
+const evCard = document.getElementById('eventCard');
+
+function bindBars(){
+  svg.querySelectorAll('.bar').forEach(r => {
+    r.addEventListener('mouseenter', e => {
+      const i = +r.dataset.i; const d = data[i];
+      const rect = r.getBoundingClientRect(), wrap = document.getElementById('chartWrap').getBoundingClientRect();
+      tip.style.opacity = 1;
+      tip.style.left = (rect.left - wrap.left + rect.width/2 - 40) + 'px';
+      tip.style.top = (rect.top - wrap.top - 44) + 'px';
+      tip.innerHTML = '<b>$' + d.v + 'M</b>' + d.y + ' · ' + d.e;
+    });
+    r.addEventListener('mouseleave', () => tip.style.opacity = 0);
+  });
+}
+function animateBars(){
+  let grid = '';
+  for (let v = 200; v <= 800; v += 200){
+    const y = padT + ch - (v / maxV) * ch;
+    grid += '<line x1="' + padL + '" y1="' + y + '" x2="' + (W - padR) + '" y2="' + y + '" stroke="#eef1ed" stroke-width="1"/>';
+    grid += '<text x="' + (padL - 10) + '" y="' + (y + 4) + '" text-anchor="end" font-size="11" fill="#9ca3af">' + v + '</text>';
+  }
+  svg.innerHTML = grid;
+  data.forEach((d, i) => {
+    const x = padL + (cw / n) * i + (cw / n - bw) / 2;
+    const targetH = (d.v / maxV) * ch, y0 = padT + ch;
+    const rect = document.createElementNS('http://www.w3.org/2000/svg','rect');
+    rect.setAttribute('x', x); rect.setAttribute('width', bw); rect.setAttribute('rx', 6);
+    rect.setAttribute('y', y0); rect.setAttribute('height', 0);
+    rect.setAttribute('fill', i === 5 ? '#2c8a58' : (d.v >= 700 ? '#b98a2f' : '#1a6b3c'));
+    rect.classList.add('bar'); rect.dataset.i = i;
+    svg.appendChild(rect);
+    const valT = document.createElementNS('http://www.w3.org/2000/svg','text');
+    valT.setAttribute('x', x + bw/2); valT.setAttribute('y', y0 - 8); valT.setAttribute('text-anchor','middle');
+    valT.setAttribute('font-size','13'); valT.setAttribute('font-weight','800'); valT.setAttribute('fill','#14532d');
+    valT.textContent = d.v;
+    svg.appendChild(valT);
+    const yrT = document.createElementNS('http://www.w3.org/2000/svg','text');
+    yrT.setAttribute('x', x + bw/2); yrT.setAttribute('y', H - 16); yrT.setAttribute('text-anchor','middle');
+    yrT.setAttribute('font-size','13'); yrT.setAttribute('font-weight','700'); yrT.setAttribute('fill','#6b7280');
+    yrT.textContent = d.y;
+    svg.appendChild(yrT);
+    const start = performance.now(), dur = 850, delay = i * 120;
+    function step(now){
+      const t = Math.min(1, (now - start - delay) / dur);
+      if (t <= 0){ requestAnimationFrame(step); return; }
+      const k = 1 - Math.pow(1 - t, 3);
+      const h = targetH * k;
+      rect.setAttribute('y', y0 - h); rect.setAttribute('height', h);
+      valT.setAttribute('y', y0 - h - 8);
+      if (t < 1) requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  });
+  bindBars();
+}
+document.querySelectorAll('.ev-chip').forEach((c, idx) => {
+  c.addEventListener('click', () => {
+    document.querySelectorAll('.ev-chip').forEach(x => x.classList.remove('on'));
+    c.classList.add('on');
+    const wrap = document.getElementById('chartWrap').getBoundingClientRect();
+    const e = events[idx];
+    evCard.querySelector('b').textContent = e.t;
+    evCard.querySelector('span').textContent = e.d;
+    evCard.style.left = '12px';
+    evCard.style.top = (H - 150) + 'px';
+    evCard.classList.add('show');
+  });
+});
+
+/* ============ 竞品对照 ============ */
+document.querySelectorAll('.vs-col.l .vs-item').forEach(item => {
+  item.addEventListener('click', () => {
+    const v = item.dataset.v;
+    document.querySelectorAll('.vs-col.l .vs-item').forEach(x => x.classList.remove('on'));
+    item.classList.add('on');
+    document.querySelectorAll('.vs-col.r .vs-item').forEach(x => x.classList.remove('on'));
+    const t = document.querySelector('.vs-col.r .vs-item[data-v="' + v + '"]');
+    if (t) t.classList.add('on');
+  });
+});
+
+/* ============ Tab + 手风琴 ============ */
+document.querySelectorAll('.tab').forEach(t => {
+  t.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(x => x.classList.remove('on'));
+    t.classList.add('on');
+    document.querySelectorAll('.tabgroup').forEach(g => g.classList.remove('on'));
+    document.getElementById(t.dataset.tab).classList.add('on');
+  });
+});
+document.querySelectorAll('.acc-head').forEach(h => {
+  h.addEventListener('click', () => {
+    const acc = h.parentElement, body = acc.querySelector('.acc-body');
+    const open = acc.classList.contains('open');
+    acc.classList.toggle('open');
+    body.style.maxHeight = open ? '0px' : body.scrollHeight + 'px';
+  });
+});
+</script>
+</body>
+</html>
